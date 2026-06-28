@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Administradores (gestão/recepção) e alunos.
+model User {
+  id        String    @id @default(cuid())
+  name      String
+  email     String    @unique
+  password  String
+  role      String    @default("STUDENT") // ADMIN | STUDENT
+  phone     String?
+  birthDate DateTime?
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  memberships  Membership[]
+  payments     Payment[]
+  checkIns     CheckIn[]
+  workoutPlans WorkoutPlan[]
+}
+
+/// Planos comercializados pela academia.
+model Plan {
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  price        Float
+  durationDays Int // 30, 90, 180, 365...
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  memberships Membership[]
+}
+
+/// Matrícula de um aluno em um plano, com vigência.
+model Membership {
+  id        String   @id @default(cuid())
+  userId    String
+  planId    String
+  planName  String // snapshot do nome do plano
+  price     Float // snapshot do valor pago
+  startDate DateTime @default(now())
+  endDate   DateTime
+  status    String   @default("ACTIVE") // ACTIVE | EXPIRED | CANCELED
+  createdAt DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id])
+  payments Payment[]
+}
+
+/// Lançamentos financeiros (mensalidades, matrícula, etc.).
+model Payment {
+  id           String    @id @default(cuid())
+  userId       String
+  membershipId String?
+  amount       Float
+  method       String    @default("PIX") // PIX | CARD | CASH | BOLETO
+  status       String    @default("PAID") // PAID | PENDING
+  dueDate      DateTime
+  paidAt       DateTime?
+  reference    String? // ex.: "Mensalidade Junho/2026"
+  createdAt    DateTime  @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership Membership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+}
+
+/// Registro de presença na academia (check-in da recepção/catraca).
+model CheckIn {
+  id        String   @id @default(cuid())
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Ficha de treino montada para um aluno.
+model WorkoutPlan {
+  id         String   @id @default(cuid())
+  userId     String
+  title      String
+  goal       String? // hipertrofia, emagrecimento, condicionamento...
+  instructor String?
+  notes      String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises Exercise[]
+}
+
+/// Exercício individual dentro de uma ficha de treino.
+model Exercise {
+  id            String  @id @default(cuid())
+  workoutPlanId String
+  dayLabel      String // ex.: "Treino A - Peito e Tríceps"
+  name          String
+  sets          Int     @default(3)
+  reps          String  @default("12")
+  rest          String? // ex.: "60s"
+  notes         String?
+  order         Int     @default(0)
+
+  workoutPlan WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+}
